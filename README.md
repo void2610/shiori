@@ -134,7 +134,7 @@ uv run python -m shiori input.zip
 
 ### single モード
 1. **取得** (`recording.py`): ローカルパス or HTTP(S) URL を受け取り、必要ならダウンロード。
-2. **変換** (`audio.py`): `ffmpeg` で 16kHz / モノラル / AAC 64kbps に圧縮。25MB を超える場合は時間ベースで分割。
+2. **変換** (`audio.py`): `ffmpeg` で 16kHz / モノラル / FLAC に変換。25MB を超える場合は時間ベースで分割。
 3. **文字起こし** (`whisper.py`): Groq の `whisper-large-v3` (環境変数 `WHISPER_MODEL` で変更可)。前チャンクの末尾を次チャンクの `prompt` に渡して文脈を継承。
 4. **要約** (`summarize.py`): `claude -p <prompt>` を非対話で実行し、議事録 Markdown を生成。
 5. **投稿** (`notion.py`): Markdown を見出し/箇条書き/TODO/段落の Notion ブロックに変換して投稿。文字起こし全文も末尾に添付。
@@ -142,7 +142,7 @@ uv run python -m shiori input.zip
 ### multitrack モード
 1. **取得**: 上と同じ。Craig 共有 URL なら v1 API 経由で cook → ZIP ダウンロードまで自動。
 2. **展開** (`audio.py`): ZIP を解凍し、`1-<speaker>.flac` 形式から (index, 話者名, 音声パス) のトラックを抽出。
-3. **変換**: 各トラックを 16kHz/mono/AAC 64kbps に圧縮。25MB を超えるトラックだけ時間分割。
+3. **変換**: 各トラックを 16kHz/mono/FLAC に変換。25MB を超えるトラックだけ時間分割。
 4. **トラック単位の文字起こし** (`whisper.py`): 各チャンクを Groq Whisper の `verbose_json` に投入し、セグメント (`start/end/text/no_speech_prob`) を取得。`no_speech_prob > 0.6` のセグメントは捨てる。チャンク開始秒を `start/end` に加算して録音開始からの絶対秒に正規化。
 5. **時系列マージ**: 全話者のセグメントを `start` でソートし、`[hh:mm:ss] 話者: 発言` 形式の文字起こしを生成。
 6. **要約 / 投稿**: single と同じ。Claude には「話者ラベル付き」を明示するプロンプトを渡し、議事録の担当者特定に活用させる。

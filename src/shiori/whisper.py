@@ -37,7 +37,7 @@ def transcribe(audio: Path, groq: Groq, language: str | None, prompt: str | None
     with open(audio, "rb") as f:
         data = f.read()
     params: dict = {
-        "file": (audio.name, data, "audio/m4a"),
+        "file": (audio.name, data, "audio/flac"),
         "model": WHISPER_MODEL,
         "response_format": "text",
         "temperature": 0,
@@ -84,7 +84,7 @@ def transcribe_track_verbose(
         with open(chunk, "rb") as f:
             data = f.read()
         params: dict = {
-            "file": (chunk.name, data, "audio/m4a"),
+            "file": (chunk.name, data, "audio/flac"),
             "model": WHISPER_MODEL,
             "response_format": "verbose_json",
             "temperature": 0,
