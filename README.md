@@ -82,11 +82,12 @@ Craig の共有 URL (`https://craig.horse/rec/<id>?key=<key>`) を直接渡せ�
 uv run shiori "https://craig.horse/rec/bZvlP9mrDcvU?key=55bRwv"
 ```
 
-トラック名 (`1-shuya.flac` 等) から話者名を取得し、**各トラックを丸ごと Whisper の `verbose_json` に投げてセグメント単位のタイムスタンプを取得**します。
+トラック名 (`1-shuya.flac` 等) から話者名を取得し、**各トラックの無音区間をカットしてから秒数・サイズ上限内のチャンクに詰め、Whisper の `verbose_json` に投げて元録音のタイムスタンプへ復元**します。
 
-- リクエスト数 = トラック数 (25MB を超えるトラックだけ時間分割)
-- Groq の **20 RPM 制限**と**最低 10 秒課金**にひっかからない
-- Whisper が返す `no_speech_prob > 0.6` のセグメントを捨てて無音区間の幻聴を抑制
+- 話していない無音区間を送信しないため、Groq の ASPH/ASPD (時間・日あたりの音声秒数制限) 消費と幻聴を大幅に削減
+- 1 チャンクを最大 600 秒 / 24MB 以内に分割し、単一リクエストでの 413 エラー (ASPH 上限超過) を防止
+- 429 レート制限時は `whisper-large-v3-turbo` へ自動フォールバックし、両モデルが制限中の場合は `Retry-After` に従って待機・再試行
+- Whisper が返す `no_speech_prob > 0.6` のセグメントを捨てて幻聴をさらに抑制
 
 文字起こし出力例:
 
@@ -134,15 +135,15 @@ uv run python -m shiori input.zip
 
 ### single モード
 1. **取得** (`recording.py`): ローカルパス or HTTP(S) URL を受け取り、必要ならダウンロード。
-2. **変換** (`audio.py`): `ffmpeg` で 16kHz / モノラル / FLAC に変換。25MB を超える場合は時間ベースで分割。
-3. **文字起こし** (`whisper.py`): Groq の `whisper-large-v3` (環境変数 `WHISPER_MODEL` で変更可)。前チャンクの末尾を次チャンクの `prompt` に渡して文脈を継承。
+2. **変換** (`audio.py`): `ffmpeg` で 16kHz / モノラル / FLAC に変換。24MB または 600 秒を超える場合は時間ベースで分割。
+3. **文字起こし** (`whisper.py`): Groq の `whisper-large-v3` (環境変数 `WHISPER_MODEL` で変更可、429 時は `whisper-large-v3-turbo` へフォールバック / 待機リトライ)。前チャンクの末尾を次チャンクの `prompt` に渡して文脈を継承。
 4. **要約** (`summarize.py`): `claude -p <prompt>` を非対話で実行し、議事録 Markdown を生成。
 5. **投稿** (`notion.py`): Markdown を見出し/箇条書き/TODO/段落の Notion ブロックに変換して投稿。文字起こし全文も末尾に添付。
 
 ### multitrack モード
 1. **取得**: 上と同じ。Craig 共有 URL なら v1 API 経由で cook → ZIP ダウンロードまで自動。
 2. **展開** (`audio.py`): ZIP を解凍し、`1-<speaker>.flac` 形式から (index, 話者名, 音声パス) のトラックを抽出。
-3. **変換**: 各トラックを 16kHz/mono/FLAC に変換。25MB を超えるトラックだけ時間分割。
-4. **トラック単位の文字起こし** (`whisper.py`): 各チャンクを Groq Whisper の `verbose_json` に投入し、セグメント (`start/end/text/no_speech_prob`) を取得。`no_speech_prob > 0.6` のセグメントは捨てる。チャンク開始秒を `start/end` に加算して録音開始からの絶対秒に正規化。
+3. **無音除去・チャンク化** (`audio.py`): 各トラックを 16kHz/mono PCM へ展開し、`ffmpeg silencedetect` で無音区間を除去。発話区間を 600 秒 / 24MB 以内の FLAC チャンクに詰め、元録音時刻との対応表を保持。
+4. **トラック単位の文字起こし** (`whisper.py`): 各チャンクを Groq Whisper の `verbose_json` に投入し、セグメント (`start/end/text/no_speech_prob`) を取得。`no_speech_prob > 0.6` のセグメントを捨て、対応表で元録音の絶対秒に復元。429 時はフォールバックモデル切替・待機リトライを行う。
 5. **時系列マージ**: 全話者のセグメントを `start` でソートし、`[hh:mm:ss] 話者: 発言` 形式の文字起こしを生成。
 6. **要約 / 投稿**: single と同じ。Claude には「話者ラベル付き」を明示するプロンプトを渡し、議事録の担当者特定に活用させる。

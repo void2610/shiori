@@ -17,9 +17,30 @@ from dotenv import find_dotenv, load_dotenv
 # 依存パッケージとしてインストールされると __file__ は site-packages 配下になるため cwd 基準で探す
 load_dotenv(find_dotenv(usecwd=True), override=False)
 
-# Groq Whisper の 1 リクエスト上限は 25MB。少し余裕を持たせる。
+# Groq Whisper の 1 リクエスト上限は 25MB / Free 枠の ASPH は 1800 秒 (30 分)。
+# 10 分 (600 秒) 上限なら 16kHz モノラル FLAC でも最大 ~19MB となり、サイズ・秒数とも上限内に収まる。
 MAX_CHUNK_BYTES = 24 * 1024 * 1024
+MAX_CHUNK_SECONDS = max(60, int(os.environ.get("SHIORI_MAX_CHUNK_SECONDS", "600")))
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "whisper-large-v3")
+_DEFAULT_FALLBACK_MODELS = {
+    "whisper-large-v3": "whisper-large-v3-turbo",
+    "whisper-large-v3-turbo": "whisper-large-v3",
+}
+WHISPER_FALLBACK_MODEL = (
+    os.environ["WHISPER_FALLBACK_MODEL"].strip()
+    if "WHISPER_FALLBACK_MODEL" in os.environ
+    else _DEFAULT_FALLBACK_MODELS.get(WHISPER_MODEL, "")
+)
+# ASPH (時間あたりの音声秒数) 制限の解除を待つ最大待機秒数 (日次上限等で長時間ブロックされる場合は即失敗)
+MAX_RATE_LIMIT_WAIT_SECONDS = max(
+    0, int(os.environ.get("SHIORI_MAX_RATE_LIMIT_WAIT", "3700"))
+)
+
+# マルチトラック無音除去の設定 (ffmpeg silencedetect)
+SILENCE_NOISE_DB = os.environ.get("SHIORI_SILENCE_NOISE_DB", "-45dB")
+SILENCE_MIN_DURATION = float(os.environ.get("SHIORI_SILENCE_MIN_DURATION", "2.0"))
+SPEECH_PAD_SECONDS = 0.4
+PACKED_GAP_SECONDS = 0.5
 
 # Notion の rich_text 1 要素は 2000 文字、children は 1 リクエスト 100 ブロックまで。
 NOTION_TEXT_CHUNK = 1900
