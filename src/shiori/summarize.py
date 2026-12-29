@@ -75,11 +75,13 @@ def summarize_with_claude(
         speaker_hint_topic=speaker_hint_topic,
         speaker_hint_todo=speaker_hint_todo,
     )
+    # 長い文字起こしが OS のコマンド引数上限を超えないよう、標準入力で渡す。
     proc = subprocess.run(
-        [claude_bin, "-p", prompt],
+        [claude_bin, "-p"],
+        input=prompt,
         check=False,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     )
     if proc.returncode != 0:
         # claude -p は認証エラーなどを標準出力に出すため、stderr だけでは原因が分からない
